@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jamboree pitch layout planner</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #f4f3ef;
+    color: #1c1c1a;
+    margin: 0;
+    padding: 20px;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  .sub { font-size: 13px; color: #6b6a65; margin: 0 0 20px; }
+  .panel {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: #6b6a65; }
+  input[type=text], input[type=number] {
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    padding: 7px 8px;
+    font-size: 13px;
+    height: 34px;
+  }
+  input[type=number] { width: 75px; }
+  input[type=text] { width: 160px; }
+  button {
+    border: 1px solid #ccc;
+    background: #fff;
+    border-radius: 5px;
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover { background: #f0f0ee; }
+  button.primary { background: #1c1c1a; color: #fff; border-color: #1c1c1a; }
+  button.primary:hover { background: #333; }
+  .icon-btn { width: 34px; padding: 0; font-size: 15px; }
+  label.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; height: 34px; }
+  #canvasWrap { overflow: auto; max-width: 100%; }
+  #canvas {
+    position: relative;
+    background: #eef7ec;
+    border: 2px solid #4a7c3a;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.18) 0, rgba(0,0,0,0.18) 1px, transparent 1px, transparent var(--major)),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.18) 0, rgba(0,0,0,0.18) 1px, transparent 1px, transparent var(--major)),
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.07) 0, rgba(0,0,0,0.07) 1px, transparent 1px, transparent var(--minor)),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.07) 0, rgba(0,0,0,0.07) 1px, transparent 1px, transparent var(--minor));
+    margin-left: 34px;
+    margin-top: 20px;
+    touch-action: none;
+  }
+  .rulerTop, .rulerLeft { position: absolute; font-size: 10px; color: #6b6a65; }
+  .item {
+    position: absolute;
+    border: 1px solid rgba(0,0,0,0.35);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px;
+    overflow: hidden;
+    user-select: none;
+    cursor: grab;
+    color: #1c1c1a;
+  }
+  .item.selected { outline: 2px solid #1c1c1a; z-index: 5; }
+  .badge {
+    position: absolute;
+    background: #1c1c1a;
+    color: #fff;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .stat { font-size: 13px; }
+  .stat b { font-weight: 600; }
+  table.itemlist { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.itemlist th, table.itemlist td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  table.itemlist input[type=text] { width: 130px; height: 30px; }
+  table.itemlist input[type=number] { width: 60px; height: 30px; }
+  .swatch { width: 12px; height: 12px; border-radius: 2px; display: inline-block; vertical-align: -1px; margin-right: 6px; }
+  .footnote { font-size: 12px; color: #6b6a65; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<h1>Jamboree pitch layout planner</h1>
+<p class="sub">Set the field size, add gear, drag to arrange. Grid lines are 1m (faint) and 5m (bold). Save your layout to a file so other leaders can load the same plan.</p>
+
+<div class="panel">
+  <div class="row">
+    <div class="field"><label>Field width (m)</label><input type="number" id="fieldW" value="40" min="5" max="200"></div>
+    <div class="field"><label>Field depth (m)</label><input type="number" id="fieldD" value="25" min="5" max="200"></div>
+    <label class="chk"><input type="checkbox" id="snapToggle" checked> Snap to 0.5m grid</label>
+    <div style="margin-left:auto; display:flex; gap:8px;">
+      <button id="undoBtn">Undo</button>
+      <button id="saveBtn"><i></i>Save layout to file</button>
+      <button id="loadBtn">Load layout from file</button>
+      <input type="file" id="fileInput" accept="application/json" style="display:none;">
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="row">
+    <div class="field"><label>Name</label><input type="text" id="itemName" placeholder="e.g. Kestrel patrol tent"></div>
+    <div class="field"><label>Width (m)</label><input type="number" id="itemW" value="3" min="0.5" step="0.5"></div>
+    <div class="field"><label>Length (m)</label><input type="number" id="itemD" value="3" min="0.5" step="0.5"></div>
+    <button class="primary" id="addBtn">Add</button>
+    <div style="margin-left:auto;" class="stat" id="areaStat"></div>
+  </div>
+</div>
+
+<div id="canvasWrap">
+  <div id="canvas"></div>
+</div>
+
+<div class="panel" style="margin-top:16px;">
+  <table class="itemlist" id="itemTable">
+    <thead>
+      <tr><th></th><th>Name</th><th>Width</th><th>Length</th><th>From left</th><th>From top</th><th></th><th></th><th></th></tr>
+    </thead>
+    <tbody id="itemRows"></tbody>
+  </table>
+</div>
+
+<p class="footnote">This is a static file: it saves nothing on its own. Use "Save layout to file" to export a .json you can email or share, and "Load layout from file" to bring it back in (on this device or any other leader's). Distances are footprint-to-footprint only — no guy-line, fire-lane or access-path clearance is included, so add your own margin for those.</p>
+
+<script>
+(function(){
+  var state = { fieldW: 40, fieldD: 25, items: [], nextId: 1, selectedId: null };
+  var palette = ['#9fe1cb','#f0997b','#facf8a','#85b7eb','#ed93b1','#c0dd97','#cecbf6','#b4b2a9'];
+  var history = [];
+  var STORAGE_KEY = 'jamboreePitchLayout';
+
+  function snapshot(){
+    history.push(JSON.stringify({fieldW: state.fieldW, fieldD: state.fieldD, items: state.items, nextId: state.nextId}));
+    if (history.length > 25) history.shift();
+  }
+
+  function saveLocal(){
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({fieldW: state.fieldW, fieldD: state.fieldD, items: state.items, nextId: state.nextId}));
+    } catch(e) {}
+  }
+
+  function loadLocal(){
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      var data = JSON.parse(raw);
+      state.fieldW = data.fieldW || 40;
+      state.fieldD = data.fieldD || 25;
+      state.items = data.items || [];
+      state.nextId = data.nextId || 1;
+      return true;
+    } catch(e) { return false; }
+  }
+
+  var fieldWInput = document.getElementById('fieldW');
+  var fieldDInput = document.getElementById('fieldD');
+  var snapToggle = document.getElementById('snapToggle');
+
+  fieldWInput.addEventListener('input', function(){ state.fieldW = Math.max(5, parseFloat(fieldWInput.value)||40); render(); });
+  fieldDInput.addEventListener('input', function(){ state.fieldD = Math.max(5, parseFloat(fieldDInput.value)||25); render(); });
+
+  document.getElementById('addBtn').addEventListener('click', function(){
+    snapshot();
+    var name = document.getElementById('itemName').value.trim() || ('Item ' + state.nextId);
+    var w = Math.max(0.5, parseFloat(document.getElementById('itemW').value)||3);
+    var d = Math.max(0.5, parseFloat(document.getElementById('itemD').value)||3);
+    addItem(name, w, d, findFreeSpot(w,d));
+    document.getElementById('itemName').value = '';
+    render();
+  });
+
+  document.getElementById('undoBtn').addEventListener('click', function(){
+    if (!history.length) return;
+    var prev = JSON.parse(history.pop());
+    state.fieldW = prev.fieldW; state.fieldD = prev.fieldD;
+    state.items = prev.items; state.nextId = prev.nextId;
+    fieldWInput.value = state.fieldW; fieldDInput.value = state.fieldD;
+    render();
+  });
+
+  function findFreeSpot(w,d){
+    var col = state.items.length % 6;
+    var rowIdx = Math.floor(state.items.length / 6);
+    var x = 1 + col * (w + 1);
+    var y = 1 + rowIdx * (d + 1.5);
+    if (x + w > state.fieldW) x = Math.max(0, state.fieldW - w);
+    if (y + d > state.fieldD) y = Math.max(0, state.fieldD - d);
+    return {x:x, y:y};
+  }
+
+  function addItem(name, w, d, pos, color){
+    state.items.push({
+      id: state.nextId++,
+      name: name, w: w, d: d,
+      x: pos.x, y: pos.y,
+      color: color || palette[state.items.length % palette.length]
+    });
+  }
+
+  function snap(v){
+    if (!snapToggle.checked) return Math.round(v*10)/10;
+    return Math.round(v*2)/2;
+  }
+  function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
+
+  function getScale(){
+    var wrapW = document.getElementById('canvasWrap').clientWidth || 900;
+    var maxCanvasW = Math.min(wrapW - 40, 1100);
+    var maxCanvasH = 520;
+    return Math.max(4, Math.min(maxCanvasW / state.fieldW, maxCanvasH / state.fieldD));
+  }
+
+  function render(){
+    var scale = getScale();
+    var canvas = document.getElementById('canvas');
+    canvas.style.width = (state.fieldW * scale) + 'px';
+    canvas.style.height = (state.fieldD * scale) + 'px';
+    canvas.style.setProperty('--minor', (scale*0.5) + 'px');
+    canvas.style.setProperty('--major', (scale*5) + 'px');
+    canvas.innerHTML = '';
+
+    for (var m = 0; m <= state.fieldW; m += 5) {
+      var lbl = document.createElement('div');
+      lbl.className = 'rulerTop';
+      lbl.style.left = (m*scale) + 'px';
+      lbl.style.top = '-18px';
+      lbl.textContent = m;
+      canvas.appendChild(lbl);
+    }
+    for (var n = 0; n <= state.fieldD; n += 5) {
+      var lblL = document.createElement('div');
+      lblL.className = 'rulerLeft';
+      lblL.style.top = (n*scale - 5) + 'px';
+      lblL.style.left = '-28px';
+      lblL.textContent = n;
+      canvas.appendChild(lblL);
+    }
+
+    var usedArea = 0;
+    state.items.forEach(function(item){
+      usedArea += item.w * item.d;
+      var el = document.createElement('div');
+      el.className = 'item' + (item.id === state.selectedId ? ' selected' : '');
+      el.style.left = (item.x*scale) + 'px';
+      el.style.top = (item.y*scale) + 'px';
+      el.style.width = (item.w*scale) + 'px';
+      el.style.height = (item.d*scale) + 'px';
+      el.style.background = item.color;
+      el.textContent = item.name;
+      el.title = item.name + ' (' + item.w + 'm x ' + item.d + 'm)';
+
+      var startX, startY, origX, origY, badge;
+      el.addEventListener('pointerdown', function(e){
+        snapshot();
+        state.selectedId = item.id;
+        el.setPointerCapture(e.pointerId);
+        el.style.cursor = 'grabbing';
+        startX = e.clientX; startY = e.clientY;
+        origX = item.x; origY = item.y;
+        badge = document.createElement('div');
+        badge.className = 'badge';
+        canvas.appendChild(badge);
+        updateBadge();
+        renderRows();
+      });
+      function updateBadge(){
+        var right = (state.fieldW - item.x - item.w);
+        var bottom = (state.fieldD - item.y - item.d);
+        badge.textContent = 'L ' + item.x.toFixed(1) + 'm  T ' + item.y.toFixed(1) + 'm  R ' + right.toFixed(1) + 'm  B ' + bottom.toFixed(1) + 'm';
+        badge.style.left = (item.x*scale) + 'px';
+        badge.style.top = (item.y*scale - 20) + 'px';
+      }
+      el.addEventListener('pointermove', function(e){
+        if (startX === undefined) return;
+        var dx = (e.clientX - startX) / scale;
+        var dy = (e.clientY - startY) / scale;
+        item.x = clamp(snap(origX + dx), 0, Math.max(0, state.fieldW - item.w));
+        item.y = clamp(snap(origY + dy), 0, Math.max(0, state.fieldD - item.d));
+        el.style.left = (item.x*scale) + 'px';
+        el.style.top = (item.y*scale) + 'px';
+        updateBadge();
+      });
+      function endDrag(){
+        startX = undefined;
+        el.style.cursor = 'grab';
+        if (badge) { badge.remove(); badge = null; }
+        renderRows();
+      }
+      el.addEventListener('pointerup', endDrag);
+      el.addEventListener('pointercancel', endDrag);
+      el.addEventListener('click', function(){ state.selectedId = item.id; render(); });
+
+      canvas.appendChild(el);
+    });
+
+    var fieldArea = state.fieldW * state.fieldD;
+    var pct = fieldArea > 0 ? Math.round((usedArea/fieldArea)*100) : 0;
+    document.getElementById('areaStat').innerHTML = '<b>' + Math.round(usedArea) + '</b> / ' + Math.round(fieldArea) + ' m&sup2; used (' + pct + '%)';
+
+    renderRows();
+    saveLocal();
+  }
+
+  function renderRows(){
+    var body = document.getElementById('itemRows');
+    body.innerHTML = '';
+    state.items.forEach(function(item){
+      var tr = document.createElement('tr');
+
+      var tdSwatch = document.createElement('td');
+      var swatchWrap = document.createElement('div');
+      swatchWrap.style.display = 'flex';
+      swatchWrap.style.gap = '3px';
+      swatchWrap.style.flexWrap = 'wrap';
+      swatchWrap.style.width = '130px';
+      var presets = ['#e5322d','#f2ead6','#2e8b3d','#1f6fd1','#d6249f','#f2c200','#f2882e','#b39ddb','#9e9e9e'];
+      presets.forEach(function(c){
+        var dot = document.createElement('button');
+        dot.style.width = '16px';
+        dot.style.height = '16px';
+        dot.style.padding = '0';
+        dot.style.border = (item.color === c ? '2px solid #1c1c1a' : '1px solid rgba(0,0,0,0.3)');
+        dot.style.borderRadius = '3px';
+        dot.style.background = c;
+        dot.title = c;
+        dot.addEventListener('click', function(){
+          item.color = c;
+          renderCanvasOnly();
+        });
+        swatchWrap.appendChild(dot);
+      });
+      var custom = document.createElement('input');
+      custom.type = 'color';
+      custom.value = item.color;
+      custom.title = 'Custom colour';
+      custom.style.width = '16px';
+      custom.style.height = '16px';
+      custom.style.padding = '0';
+      custom.style.border = '1px solid rgba(0,0,0,0.3)';
+      custom.style.borderRadius = '3px';
+      custom.style.cursor = 'pointer';
+      custom.addEventListener('input', function(){
+        item.color = custom.value;
+        renderCanvasOnly();
+      });
+      swatchWrap.appendChild(custom);
+      tdSwatch.appendChild(swatchWrap);
+      tr.appendChild(tdSwatch);
+
+      var tdName = document.createElement('td');
+      var nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.value = item.name;
+      nameInput.addEventListener('input', function(){ item.name = nameInput.value; renderCanvasOnly(); });
+      tdName.appendChild(nameInput);
+      tr.appendChild(tdName);
+
+      var tdW = document.createElement('td');
+      var wInput = document.createElement('input');
+      wInput.type = 'number'; wInput.step = '0.5'; wInput.min = '0.5';
+      wInput.value = item.w;
+      wInput.addEventListener('input', function(){
+        item.w = Math.max(0.5, parseFloat(wInput.value)||item.w);
+        item.x = clamp(item.x, 0, Math.max(0, state.fieldW-item.w));
+        render();
+      });
+      tdW.appendChild(wInput);
+      tr.appendChild(tdW);
+
+      var tdD = document.createElement('td');
+      var dInput = document.createElement('input');
+      dInput.type = 'number'; dInput.step = '0.5'; dInput.min = '0.5';
+      dInput.value = item.d;
+      dInput.addEventListener('input', function(){
+        item.d = Math.max(0.5, parseFloat(dInput.value)||item.d);
+        item.y = clamp(item.y, 0, Math.max(0, state.fieldD-item.d));
+        render();
+      });
+      tdD.appendChild(dInput);
+      tr.appendChild(tdD);
+
+      var tdX = document.createElement('td');
+      var xInput = document.createElement('input');
+      xInput.type = 'number'; xInput.step = '0.5'; xInput.min = '0';
+      xInput.value = item.x.toFixed(1);
+      xInput.addEventListener('input', function(){
+        item.x = clamp(parseFloat(xInput.value)||0, 0, Math.max(0, state.fieldW-item.w));
+        renderCanvasOnly();
+      });
+      tdX.appendChild(xInput);
+      tr.appendChild(tdX);
+
+      var tdY = document.createElement('td');
+      var yInput = document.createElement('input');
+      yInput.type = 'number'; yInput.step = '0.5'; yInput.min = '0';
+      yInput.value = item.y.toFixed(1);
+      yInput.addEventListener('input', function(){
+        item.y = clamp(parseFloat(yInput.value)||0, 0, Math.max(0, state.fieldD-item.d));
+        renderCanvasOnly();
+      });
+      tdY.appendChild(yInput);
+      tr.appendChild(tdY);
+
+      var tdDup = document.createElement('td');
+      var dupBtn = document.createElement('button');
+      dupBtn.className = 'icon-btn';
+      dupBtn.title = 'Duplicate';
+      dupBtn.textContent = '⧉';
+      dupBtn.addEventListener('click', function(){
+        snapshot();
+        addItem(item.name + ' copy', item.w, item.d, findFreeSpot(item.w, item.d), item.color);
+        render();
+      });
+      tdDup.appendChild(dupBtn);
+      tr.appendChild(tdDup);
+
+      var tdRot = document.createElement('td');
+      var rotBtn = document.createElement('button');
+      rotBtn.className = 'icon-btn';
+      rotBtn.title = 'Rotate';
+      rotBtn.textContent = '↻';
+      rotBtn.addEventListener('click', function(){
+        snapshot();
+        var w = item.w; item.w = item.d; item.d = w;
+        item.x = clamp(item.x, 0, Math.max(0, state.fieldW-item.w));
+        item.y = clamp(item.y, 0, Math.max(0, state.fieldD-item.d));
+        render();
+      });
+      tdRot.appendChild(rotBtn);
+      tr.appendChild(tdRot);
+
+      var tdDel = document.createElement('td');
+      var delBtn = document.createElement('button');
+      delBtn.className = 'icon-btn';
+      delBtn.title = 'Delete';
+      delBtn.textContent = '✕';
+      delBtn.addEventListener('click', function(){
+        snapshot();
+        state.items = state.items.filter(function(i){ return i.id !== item.id; });
+        render();
+      });
+      tdDel.appendChild(delBtn);
+      tr.appendChild(tdDel);
+
+      body.appendChild(tr);
+    });
+  }
+
+  function renderCanvasOnly(){ render(); }
+
+  document.getElementById('saveBtn').addEventListener('click', function(){
+    var data = JSON.stringify({fieldW: state.fieldW, fieldD: state.fieldD, items: state.items}, null, 2);
+    var blob = new Blob([data], {type: 'application/json'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'pitch-layout.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('loadBtn').addEventListener('click', function(){
+    document.getElementById('fileInput').click();
+  });
+  document.getElementById('fileInput').addEventListener('change', function(e){
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(evt){
+      try {
+        var data = JSON.parse(evt.target.result);
+        state.fieldW = data.fieldW || 40;
+        state.fieldD = data.fieldD || 25;
+        state.items = data.items || [];
+        state.nextId = state.items.reduce(function(m,i){ return Math.max(m, i.id+1); }, 1);
+        fieldWInput.value = state.fieldW;
+        fieldDInput.value = state.fieldD;
+        render();
+      } catch(err) {
+        alert('Could not read that file. Make sure it is a layout .json saved from this tool.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  });
+
+  window.addEventListener('resize', render);
+  loadLocal();
+  fieldWInput.value = state.fieldW;
+  fieldDInput.value = state.fieldD;
+  render();
+})();
+</script>
+
+</body>
+</html>

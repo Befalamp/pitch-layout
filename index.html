@@ -151,6 +151,7 @@
   var palette = ['#9fe1cb','#f0997b','#facf8a','#85b7eb','#ed93b1','#c0dd97','#cecbf6','#b4b2a9'];
   var history = [];
   var STORAGE_KEY = 'jamboreePitchLayout';
+  var currentScale = 10;
 
   function snapshot(){
     history.push(JSON.stringify({fieldW: state.fieldW, fieldD: state.fieldD, items: state.items, nextId: state.nextId}));
@@ -234,8 +235,16 @@
     return Math.max(4, Math.min(maxCanvasW / state.fieldW, maxCanvasH / state.fieldD));
   }
 
+  function updateAreaStat(){
+    var usedArea = state.items.reduce(function(sum, i){ return sum + i.w*i.d; }, 0);
+    var fieldArea = state.fieldW * state.fieldD;
+    var pct = fieldArea > 0 ? Math.round((usedArea/fieldArea)*100) : 0;
+    document.getElementById('areaStat').innerHTML = '<b>' + Math.round(usedArea) + '</b> / ' + Math.round(fieldArea) + ' m&sup2; used (' + pct + '%)';
+  }
+
   function render(){
     var scale = getScale();
+    currentScale = scale;
     var canvas = document.getElementById('canvas');
     canvas.style.width = (state.fieldW * scale) + 'px';
     canvas.style.height = (state.fieldD * scale) + 'px';
@@ -265,6 +274,7 @@
       usedArea += item.w * item.d;
       var el = document.createElement('div');
       el.className = 'item' + (item.id === state.selectedId ? ' selected' : '');
+      el.dataset.itemId = item.id;
       el.style.left = (item.x*scale) + 'px';
       el.style.top = (item.y*scale) + 'px';
       el.style.width = (item.w*scale) + 'px';
@@ -375,7 +385,15 @@
       var nameInput = document.createElement('input');
       nameInput.type = 'text';
       nameInput.value = item.name;
-      nameInput.addEventListener('input', function(){ item.name = nameInput.value; renderCanvasOnly(); });
+      nameInput.addEventListener('input', function(){
+        item.name = nameInput.value;
+        var boxEl = document.querySelector('#canvas [data-item-id="' + item.id + '"]');
+        if (boxEl) {
+          boxEl.textContent = item.name;
+          boxEl.title = item.name + ' (' + item.w + 'm x ' + item.d + 'm)';
+        }
+        saveLocal();
+      });
       tdName.appendChild(nameInput);
       tr.appendChild(tdName);
 
@@ -386,7 +404,14 @@
       wInput.addEventListener('input', function(){
         item.w = Math.max(0.5, parseFloat(wInput.value)||item.w);
         item.x = clamp(item.x, 0, Math.max(0, state.fieldW-item.w));
-        render();
+        var boxEl = document.querySelector('#canvas [data-item-id="' + item.id + '"]');
+        if (boxEl) {
+          boxEl.style.width = (item.w*currentScale) + 'px';
+          boxEl.style.left = (item.x*currentScale) + 'px';
+          boxEl.title = item.name + ' (' + item.w + 'm x ' + item.d + 'm)';
+        }
+        updateAreaStat();
+        saveLocal();
       });
       tdW.appendChild(wInput);
       tr.appendChild(tdW);
@@ -398,7 +423,14 @@
       dInput.addEventListener('input', function(){
         item.d = Math.max(0.5, parseFloat(dInput.value)||item.d);
         item.y = clamp(item.y, 0, Math.max(0, state.fieldD-item.d));
-        render();
+        var boxEl = document.querySelector('#canvas [data-item-id="' + item.id + '"]');
+        if (boxEl) {
+          boxEl.style.height = (item.d*currentScale) + 'px';
+          boxEl.style.top = (item.y*currentScale) + 'px';
+          boxEl.title = item.name + ' (' + item.w + 'm x ' + item.d + 'm)';
+        }
+        updateAreaStat();
+        saveLocal();
       });
       tdD.appendChild(dInput);
       tr.appendChild(tdD);
@@ -409,7 +441,9 @@
       xInput.value = item.x.toFixed(1);
       xInput.addEventListener('input', function(){
         item.x = clamp(parseFloat(xInput.value)||0, 0, Math.max(0, state.fieldW-item.w));
-        renderCanvasOnly();
+        var boxEl = document.querySelector('#canvas [data-item-id="' + item.id + '"]');
+        if (boxEl) boxEl.style.left = (item.x*currentScale) + 'px';
+        saveLocal();
       });
       tdX.appendChild(xInput);
       tr.appendChild(tdX);
@@ -420,7 +454,9 @@
       yInput.value = item.y.toFixed(1);
       yInput.addEventListener('input', function(){
         item.y = clamp(parseFloat(yInput.value)||0, 0, Math.max(0, state.fieldD-item.d));
-        renderCanvasOnly();
+        var boxEl = document.querySelector('#canvas [data-item-id="' + item.id + '"]');
+        if (boxEl) boxEl.style.top = (item.y*currentScale) + 'px';
+        saveLocal();
       });
       tdY.appendChild(yInput);
       tr.appendChild(tdY);
